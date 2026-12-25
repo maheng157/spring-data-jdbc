@@ -43,7 +43,7 @@
                 <artifactId>testcontainers-bom</artifactId>
                 <type>pom</type>
                 <scope>import</scope>
-                <version>1.21.3</version>
+                <version>1.21.4</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
