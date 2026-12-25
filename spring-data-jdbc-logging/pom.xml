@@ -7,7 +7,7 @@
     <parent>
         <groupId>io.github.opensabe-tech</groupId>
         <artifactId>spring-data-jdbc</artifactId>
-        <version>1.1.4</version>
+        <version>1.1.5</version>
     </parent>
 
     <groupId>io.github.opensabe-tech</groupId>
@@ -22,14 +22,39 @@
     </properties>
 
     <dependencies>
+        <!--
+          RepositoryLoggingContext 放在 core（与主线一致，便于代理/Service 共用压栈），故 logging
+          需依赖 core；RepositoryLoggingAdvice 需要 spring-aop。单独引入 logging 时会传递
+          spring-data-jdbc / jackson-databind，与本仓库「logging 搭配 starter/core」的用法一致。
+        -->
+        <dependency>
+            <groupId>io.github.opensabe-tech</groupId>
+            <artifactId>spring-data-jdbc-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-aop</artifactId>
+        </dependency>
+        <dependency>
             <groupId>p6spy</groupId>
             <artifactId>p6spy</artifactId>
             <version>${p6spy.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-logging</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 </project>
