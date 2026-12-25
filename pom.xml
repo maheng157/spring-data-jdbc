@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.5.0</version>
+        <version>3.5.16</version>
     </parent>
 
     <groupId>io.github.opensabe-tech</groupId>
@@ -34,7 +34,7 @@
                 <artifactId>spring-cloud-dependencies</artifactId>
                 <type>pom</type>
                 <scope>import</scope>
-                <version>2025.0.0</version>
+                <version>2025.0.3</version>
             </dependency>
 
             <dependency>
@@ -42,7 +42,7 @@
                 <artifactId>testcontainers-bom</artifactId>
                 <type>pom</type>
                 <scope>import</scope>
-                <version>1.21.2</version>
+                <version>2.0.5</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
@@ -111,7 +111,7 @@
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-gpg-plugin</artifactId>
-                        <version>3.2.7</version>
+                        <version>3.2.8</version>
                         <executions>
                             <execution>
                                 <id>sign-artifacts</id>
@@ -132,11 +132,11 @@
                     <plugin>
                         <groupId>org.sonatype.central</groupId>
                         <artifactId>central-publishing-maven-plugin</artifactId>
-                        <version>0.7.0</version>
+                        <version>0.11.0</version>
                         <extensions>true</extensions>
                         <configuration>
                             <publishingServerId>ossrh</publishingServerId>
-                            <tokenAuth>true</tokenAuth>
+<!--                            <tokenAuth>true</tokenAuth>-->
                         </configuration>
                     </plugin>
                 </plugins>
@@ -181,7 +181,7 @@
 
     <scm>
         <!--指向项目的可浏览SCM库（例如ViewVC或者Fisheye）的URL。-->
-        <url>https://github.com/opensabe/common-tools</url>
+        <url>https://github.com/opensabe/spring-data-jdbc</url>
         <!--SCM的URL,该URL描述了版本库和如何连接到版本库。欲知详情，请看SCMs提供的URL格式和列表。该连接只读。-->
         <connection>https://github.com/opensabe/spring-data-jdbc.git</connection>
         <!--给开发者使用的，类似connection元素。即该连接不仅仅只读-->

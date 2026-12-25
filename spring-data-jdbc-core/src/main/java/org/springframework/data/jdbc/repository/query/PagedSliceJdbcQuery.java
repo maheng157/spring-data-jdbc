@@ -15,17 +15,6 @@
  */
 package org.springframework.data.jdbc.repository.query;
 
-import java.lang.reflect.Array;
-import java.lang.reflect.Constructor;
-import java.sql.SQLType;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Objects;
-import java.util.function.Function;
-import java.util.function.Supplier;
-
 import org.springframework.beans.BeanUtils;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.expression.ValueEvaluationContext;
@@ -36,11 +25,7 @@ import org.springframework.data.jdbc.support.JdbcUtil;
 import org.springframework.data.relational.core.mapping.RelationalMappingContext;
 import org.springframework.data.relational.repository.query.RelationalParameterAccessor;
 import org.springframework.data.relational.repository.query.RelationalParametersParameterAccessor;
-import org.springframework.data.repository.query.Parameter;
-import org.springframework.data.repository.query.Parameters;
-import org.springframework.data.repository.query.ResultProcessor;
-import org.springframework.data.repository.query.ValueExpressionDelegate;
-import org.springframework.data.repository.query.ValueExpressionQueryRewriter;
+import org.springframework.data.repository.query.*;
 import org.springframework.data.util.Lazy;
 import org.springframework.data.util.TypeInformation;
 import org.springframework.jdbc.core.RowMapper;
@@ -49,6 +34,16 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations;
 import org.springframework.lang.Nullable;
 import org.springframework.util.Assert;
 import org.springframework.util.ObjectUtils;
+
+import java.lang.reflect.Array;
+import java.lang.reflect.Constructor;
+import java.sql.SQLType;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * A query to be executed based on a repository method, it's annotated SQL query and the arguments provided to the
@@ -71,7 +66,7 @@ public class PagedSliceJdbcQuery extends AbstractJdbcQuery {
     private final JdbcQueryMethod queryMethod;
     private final JdbcConverter converter;
     private final RowMapperFactory rowMapperFactory;
-    private final ValueExpressionQueryRewriter.ParsedQuery parsedQuery;
+    protected final ValueExpressionQueryRewriter.ParsedQuery parsedQuery;
     private final ValueExpressionDelegate delegate;
 
     private final CachedRowMapperFactory cachedRowMapperFactory;
@@ -114,28 +109,38 @@ public class PagedSliceJdbcQuery extends AbstractJdbcQuery {
 
     @Override
     public Object execute(Object[] objects) {
-        RelationalParameterAccessor accessor = new RelationalParametersParameterAccessor(getQueryMethod(), objects);
-        ResultProcessor processor = getQueryMethod().getResultProcessor().withDynamicProjection(accessor);
+        RelationalParameterAccessor accessor = new RelationalParametersParameterAccessor(queryMethod, objects);
+        ResultProcessor processor = queryMethod.getResultProcessor().withDynamicProjection(accessor);
 
         JdbcQueryExecution<?> queryExecution = createJdbcQueryExecution(accessor, processor);
         MapSqlParameterSource parameterMap = this.bindParameters(accessor);
-        queryExecution = wrapPageableQueryExecution(accessor, parameterMap, queryExecution);
         String query = evaluateExpressions(objects, accessor.getBindableParameters(), parameterMap);
-        return queryExecution.execute(enhancePageQuery(query), parameterMap);
+        if (queryMethod.isPageQuery() || queryMethod.isSliceQuery()) {
+            query = enhancePageQuery(query);
+            queryExecution = wrapPageableQueryExecution(query, accessor.getPageable(), parameterMap, queryExecution);
+        }
+        return queryExecution.execute(query, parameterMap);
     }
 
-    private String enhancePageQuery(String query) {
+    protected String enhancePageQuery(String query) {
         String original = query.trim().replace(";", "");
         return String.format("%s limit :limit offset :offset", original);
     }
 
-    private String evaluateExpressions(Object[] objects, Parameters<?, ?> bindableParameters,
+    protected String evaluateExpressions(Object[] objects, Parameters<?, ?> bindableParameters,
                                        MapSqlParameterSource parameterMap) {
 
         if (parsedQuery.hasParameterBindings()) {
+            Object[] params = new Object[bindableParameters.getNumberOfParameters()];
+            for (Parameter parameter : bindableParameters) {
+                Object object = objects[parameter.getIndex()];
+                if (!(object instanceof Pageable)) {
+                    params[parameter.getIndex()] = object;
+                }
 
+            }
             ValueEvaluationContext evaluationContext = delegate.createValueContextProvider(bindableParameters)
-                    .getEvaluationContext(objects);
+                    .getEvaluationContext(params);
 
             parsedQuery.getParameterMap().forEach((paramName, valueExpression) -> {
                 parameterMap.addValue(paramName, valueExpression.evaluate(evaluationContext));
@@ -284,8 +289,7 @@ public class PagedSliceJdbcQuery extends AbstractJdbcQuery {
     }
 
     @SuppressWarnings("unchecked")
-    private JdbcQueryExecution<?> wrapPageableQueryExecution(RelationalParameterAccessor accessor, MapSqlParameterSource parameterMap, JdbcQueryExecution<?> queryExecution) {
-        Pageable pageable = accessor.getPageable();
+    protected JdbcQueryExecution<?> wrapPageableQueryExecution(String resolvedSQL, Pageable pageable, MapSqlParameterSource parameterMap, JdbcQueryExecution<?> queryExecution) {
         parameterMap.addValue("offset", pageable.getOffset());
         if (queryMethod.isSliceQuery()) {
             parameterMap.addValue("limit", pageable.getPageSize() + 1);
@@ -294,8 +298,7 @@ public class PagedSliceJdbcQuery extends AbstractJdbcQuery {
             parameterMap.addValue("limit", pageable.getPageSize());
             queryExecution =  new PartTreeJdbcQuery.PageQueryExecution<>((JdbcQueryExecution<Collection<Object>>) queryExecution, pageable,
                     () -> {
-                        String querySql = Objects.requireNonNull(getQueryMethod().getDeclaredQuery());
-                        String countQuerySql = querySql.replaceFirst("(?i)select .*? from", "select count(*) from")
+                        String countQuerySql = resolvedSQL.replaceFirst("(?i)select .*? from", "select count(*) from")
                                 .replaceFirst("(?i) order by .*", "");
                         Object count = singleObjectQuery((rs, i) -> rs.getLong(1)).execute(countQuerySql, parameterMap);
                         return this.converter.getConversionService().convert(count, Long.class);
