@@ -47,6 +47,14 @@ class RepositoryLoggingContextTest {
     }
 
     @Test
+    void currentWithoutPushDoesNotRequirePriorPush() {
+        // 普通 ThreadLocal：从未 push 时 current() 为 null，且不会因 withInitial 残留空栈
+        assertThat(RepositoryLoggingContext.current()).isNull();
+        RepositoryLoggingContext.pop();
+        assertThat(RepositoryLoggingContext.current()).isNull();
+    }
+
+    @Test
     void adviceStyleFinallyRestoresAfterException() {
         RepositoryLoggingContext.push(RepoA.class);
         assertThatThrownBy(() -> {

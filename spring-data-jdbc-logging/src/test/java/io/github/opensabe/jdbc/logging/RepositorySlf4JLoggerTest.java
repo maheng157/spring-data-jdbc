@@ -54,6 +54,10 @@ class RepositorySlf4JLoggerTest {
         detach(highFreqLog, highFreqAppender);
         detach(coreLog, coreAppender);
         detach(p6spyLog, p6spyAppender);
+        // 复位级别，避免 WARN 等设置污染同 JVM 内后续测试
+        highFreqLog.setLevel(null);
+        coreLog.setLevel(null);
+        p6spyLog.setLevel(null);
     }
 
     @Test

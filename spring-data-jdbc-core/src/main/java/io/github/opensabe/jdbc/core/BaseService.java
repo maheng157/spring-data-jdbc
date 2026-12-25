@@ -3,9 +3,11 @@ package io.github.opensabe.jdbc.core;
 import io.github.opensabe.jdbc.core.lambda.Weekend;
 import io.github.opensabe.jdbc.core.repository.BaseRepository;
 import org.springframework.aop.framework.AopProxyUtils;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.*;
 import org.springframework.data.relational.core.mapping.RelationalMappingContext;
+import org.springframework.data.repository.Repository;
 import org.springframework.data.support.PageableExecutionUtils;
 import org.springframework.data.util.Lazy;
 import org.springframework.data.util.TypeInformation;
@@ -13,6 +15,7 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.BeanPropertySqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
+import org.springframework.util.ClassUtils;
 
 import java.util.*;
 import java.util.function.Supplier;
@@ -29,6 +32,12 @@ public abstract class BaseService<T, ID> implements IService<T, ID>, MagicQuery 
     private final Lazy<ArchiveService<T, ID>> archive;
 
     private BaseRepository<T, ID> repository;
+
+    /**
+     * 在 {@link #setRepository} 时解析并缓存，避免每次 MagicQuery 反射；
+     * 非 JDK 代理解析失败时为 null（SQL 日志回退 {@code "p6spy"}）。
+     */
+    private Class<?> repositoryInterface;
 
     private NamedParameterJdbcTemplate namedParameterJdbcTemplate;
 
@@ -63,6 +72,8 @@ public abstract class BaseService<T, ID> implements IService<T, ID>, MagicQuery 
     @Autowired
     public void setRepository(BaseRepository<T, ID> repository) {
         this.repository = repository;
+        // 注入时缓存具体 Repository 接口：非 JDK 代理不抛异常，解析不到则 MagicQuery 回退 p6spy
+        this.repositoryInterface = resolveRepositoryInterface(repository);
     }
 
     @Autowired
@@ -326,11 +337,10 @@ public abstract class BaseService<T, ID> implements IService<T, ID>, MagicQuery 
 
     /**
      * MagicQuery 直接使用 NamedParameterJdbcTemplate，不会触发 Repository 代理上的
-     * {@code RepositoryLoggingAdvice}。这里从注入的 Repository JDK 代理解析用户接口并压栈，
-     * 使 SQL 日志仍归属到具体 Repository（如 {@code UserRepository}），与代理路径行为一致。
+     * {@code RepositoryLoggingAdvice}。用注入时缓存的具体 Repository 接口压栈，
+     * 使 SQL 日志仍归属到该接口（如 {@code UserRepository}），与代理路径行为一致。
      */
     private <R> R withRepositoryLoggingContext(Supplier<R> action) {
-        Class<?> repositoryInterface = resolveRepositoryInterface();
         if (repositoryInterface == null) {
             return action.get();
         }
@@ -342,11 +352,32 @@ public abstract class BaseService<T, ID> implements IService<T, ID>, MagicQuery 
         }
     }
 
-    private Class<?> resolveRepositoryInterface() {
+    /**
+     * 安全解析用户 Repository 接口。
+     * <p>{@code AopProxyUtils.proxiedUserInterfaces} 仅适用于 JDK 动态代理；对 CGLIB /
+     * 测试 Stub 直接调用会抛 {@code IllegalArgumentException}，破坏 MagicQuery 向后兼容。
+     * 非 JDK 代理时扫描实现类上的 {@link Repository} 子接口；解析不到返回 {@code null}。
+     */
+    static Class<?> resolveRepositoryInterface(Object repository) {
         if (repository == null) {
             return null;
         }
-        Class<?>[] userInterfaces = AopProxyUtils.proxiedUserInterfaces(repository);
-        return userInterfaces.length > 0 ? userInterfaces[0] : null;
+        if (AopUtils.isJdkDynamicProxy(repository)) {
+            Class<?>[] userInterfaces = AopProxyUtils.proxiedUserInterfaces(repository);
+            return userInterfaces.length > 0 ? userInterfaces[0] : null;
+        }
+        Class<?> targetClass = AopUtils.getTargetClass(repository);
+        Class<?> candidate = null;
+        for (Class<?> iface : ClassUtils.getAllInterfacesForClassAsSet(targetClass)) {
+            if (!Repository.class.isAssignableFrom(iface) || Repository.class.equals(iface)) {
+                continue;
+            }
+            // 取最具体的用户 Repository 接口（子接口优先于 BaseRepository 等基接口）
+            if (candidate == null || candidate.isAssignableFrom(iface)) {
+                candidate = iface;
+            }
+        }
+        return candidate;
     }
 }
+

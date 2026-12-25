@@ -35,4 +35,20 @@ public interface UserRepository extends BaseRepository<User, String> {
         select * from t_user where 1=1 <if test='#ids != null && #ids.size >0'> and id in (:ids) </if>
     """)
     List<User> selectByDynamicIn (List<String> ids);
+
+    /**
+     * 故意错误的 SQL，用于验证 Repository 方法抛异常后日志上下文被清理。
+     */
+    @Query("select * from __missing_table__")
+    List<User> selectFromMissingTable();
+
+    /**
+     * 在外层 Repository 代理 advice 尚未 finally 弹栈时执行 nested，再执行一次外层查询，
+     * 用于验证嵌套调用后外层 Logger 上下文恢复（避免 Optional.ifPresent 顺序调用的假嵌套）。
+     */
+    default void executeNested(String id, Runnable nested) {
+        findById(id);
+        nested.run();
+        findById(id);
+    }
 }

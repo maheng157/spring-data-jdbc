@@ -21,6 +21,11 @@
     </properties>
 
     <dependencies>
+        <!--
+          RepositoryLoggingContext 放在 core（供 BaseService MagicQuery 压栈），故 logging
+          需依赖 core；RepositoryLoggingAdvice 需要 spring-aop。单独引入 logging 时会传递
+          spring-data-jdbc / jackson-databind，与本仓库「logging 搭配 starter/core」的用法一致。
+        -->
         <dependency>
             <groupId>io.github.opensabe-tech</groupId>
             <artifactId>spring-data-jdbc-core</artifactId>
