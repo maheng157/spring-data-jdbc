@@ -130,14 +130,16 @@ public class RepositorySqlLoggerTest extends BaseTest {
 
     @Test
     void magicQuerySelectPageUsesBoundRepositoryLogger() {
+        // 至少 2 条 + pageSize=1，避免 PageableExecutionUtils 在首页 content < pageSize 时短路跳过 count
         userService.insertSelective(new User("mp1", "n", "e", 9));
+        userService.insertSelective(new User("mp2", "n", "e", 10));
         clearAppenders();
 
-        userService.selectPage("select * from t_user", null, PageRequest.of(0, 10), User.class);
+        userService.selectPage("select * from t_user", null, PageRequest.of(0, 1), User.class);
 
         assertThat(loggerNames(userAppender)).containsOnly(UserRepository.class.getName());
         assertThat(messages(userAppender)).anyMatch(m -> m.toLowerCase().contains("select"));
-        // 分页会额外发 count SQL，两条都应落在同一 Repository Logger
+        // content.size() == pageSize 时会强制执行 count SQL，两条都应落在同一 Repository Logger
         assertThat(messages(userAppender).stream().filter(m -> m.toLowerCase().contains("select")).count())
                 .isGreaterThanOrEqualTo(2);
         assertThat(p6spyAppender.list).isEmpty();
@@ -190,7 +192,8 @@ public class RepositorySqlLoggerTest extends BaseTest {
         userHisLogRepository.insertSelective(new UserHis("pkg2", "n", "e", 11));
         clearAppenders();
 
-        // 父包 WARN：抑制 common.repository 下的 UserRepository，不影响 logging 包下的 UserHisLogRepository
+        // 子 Logger 显式 INFO 会覆盖父包级别，须先清掉再设父包 WARN
+        userLog.setLevel(null);
         userPackageLog.setLevel(Level.WARN);
 
         userRepository.findById("pkg1");
